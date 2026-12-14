@@ -307,7 +307,7 @@ Example configuration:
 ```
 
 - `strip_string` can be used to remove a prefix from model names as they are displayed in the TUI. This can be useful if you have a common prefix such as a private registry that you want to remove for display purposes.
-- `editor` specifies which editor to use for editing modelfiles when pressing 'e'. If empty, falls back to the `EDITOR` environment variable, then defaults to `vim`. External editors like VS Code are supported and will show a popup interface.
+- `editor` specifies which editor to use for editing modelfiles when pressing 'e'. If empty, falls back to the `EDITOR` environment variable, then defaults to `vim`. The value may include arguments (e.g. `subl -w`) and is executed directly, without a shell. External editors like VS Code are supported and will show a popup interface.
 - `docker_container` - **experimental** - if set, gollama will attempt to perform any run operations inside the specified container.
 - `theme` - **experimental** The name of the theme to use (without .json extension)
 
