@@ -43,7 +43,8 @@ func installFakeEditor(t *testing.T, name string) string {
 	t.Helper()
 	binDir := t.TempDir()
 	argsFile := filepath.Join(t.TempDir(), "args")
-	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + argsFile + "'\n"
+	// Write then rename so a waiting test never reads a partially written record.
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + argsFile + ".tmp' && mv '" + argsFile + ".tmp' '" + argsFile + "'\n"
 	if err := os.WriteFile(filepath.Join(binDir, name), []byte(script), 0o755); err != nil {
 		t.Fatalf("writing fake editor: %v", err)
 	}
