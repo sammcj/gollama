@@ -331,24 +331,19 @@ func editModelfile(client *api.Client, modelName string) (string, error) {
 
 	logging.DebugLogger.Printf("Using editor: %s for model: %s\n", editor, modelName)
 
-	// Create a secure temporary file with random name
-	tempFile, err := os.CreateTemp("", fmt.Sprintf("gollama_%s_*.modelfile", strings.ReplaceAll(strings.ReplaceAll(modelName, ":", "_"), "/", "_")))
+	argv, err := editorArgv(editor)
 	if err != nil {
-		return "", fmt.Errorf("error creating temporary file: %v", err)
+		return "", err
 	}
-	defer tempFile.Close()
-	defer os.Remove(tempFile.Name())
 
-	newModelfilePath := tempFile.Name()
-
-	// Write the content to the temporary file
-	_, err = tempFile.Write([]byte(modelfileContent))
+	newModelfilePath, err := writeTempModelfile(modelName, modelfileContent)
 	if err != nil {
-		return "", fmt.Errorf("error writing modelfile to temp file: %v", err)
+		return "", err
 	}
+	defer os.Remove(newModelfilePath)
 
 	// Open the local modelfile in the editor
-	cmd := exec.Command(editor, newModelfilePath)
+	cmd := exec.Command(argv[0], append(argv[1:], newModelfilePath)...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -505,69 +500,27 @@ func startExternalEditor(client *api.Client, modelName string) (string, error) {
 	modelfileContent := showResp.Modelfile
 
 	// Get editor from environment or config
-	originalEditor := getEditor()
+	editor := getEditor()
 
-	// Prepare editor command with flags if needed (don't modify original config)
-	editor := originalEditor
+	argv, err := editorArgv(editor)
+	if err != nil {
+		return "", err
+	}
+	// VS Code returns immediately unless told to wait for the file to be closed
 	if strings.Contains(editor, "code") && !strings.Contains(editor, "--wait") {
-		editor = editor + " --wait"
+		argv = append(argv, "--wait")
 	}
 
-	logging.DebugLogger.Printf("Starting external editor: %s for model: %s\n", editor, modelName)
+	logging.DebugLogger.Printf("Starting external editor: %q for model: %s\n", argv, modelName)
 
-	// Create a secure temporary file with random name
-	tempFile, err := os.CreateTemp("", fmt.Sprintf("gollama_%s_*.modelfile", strings.ReplaceAll(strings.ReplaceAll(modelName, ":", "_"), "/", "_")))
+	newModelfilePath, err := writeTempModelfile(modelName, modelfileContent)
 	if err != nil {
-		return "", fmt.Errorf("error creating temporary file: %v", err)
-	}
-	defer tempFile.Close()
-
-	newModelfilePath := tempFile.Name()
-
-	// Write the content to the temporary file
-	_, err = tempFile.Write([]byte(modelfileContent))
-	if err != nil {
-		os.Remove(newModelfilePath) // Clean up on error
-		return "", fmt.Errorf("error writing modelfile to temp file: %v", err)
+		return "", err
 	}
 
-	// Try to launch the external editor immediately to catch any errors
-	logging.DebugLogger.Printf("Launching editor command: %s %s", editor, newModelfilePath)
-
-	// Build the command properly handling spaces and arguments
-	var cmd *exec.Cmd
-	var fullCommand string
-
-	// Handle complex editor paths and arguments
-	if strings.Contains(editor, " ") {
-		// For VS Code path with arguments, we need to properly separate the executable from args
-		// Special handling for VS Code paths that end with "code --wait" or similar
-		if strings.Contains(editor, "/code --wait") || strings.Contains(editor, "/code ") {
-			// Split at the last occurrence of "/code " to separate path from args
-			parts := strings.Split(editor, "/code ")
-			if len(parts) == 2 {
-				codePath := parts[0] + "/code"
-				args := strings.TrimSpace(parts[1])
-				if args != "" {
-					fullCommand = fmt.Sprintf(`"%s" %s "%s"`, codePath, args, newModelfilePath)
-				} else {
-					fullCommand = fmt.Sprintf(`"%s" "%s"`, codePath, newModelfilePath)
-				}
-			} else {
-				// Fallback: quote the whole thing
-				fullCommand = fmt.Sprintf(`"%s" "%s"`, editor, newModelfilePath)
-			}
-		} else {
-			// For other commands with spaces, quote the whole thing
-			fullCommand = fmt.Sprintf(`"%s" "%s"`, editor, newModelfilePath)
-		}
-		cmd = exec.Command("sh", "-c", fullCommand)
-		logging.DebugLogger.Printf("Using shell execution with command: sh -c '%s'", fullCommand)
-	} else {
-		// Simple command without spaces
-		cmd = exec.Command(editor, newModelfilePath)
-		logging.DebugLogger.Printf("Using direct execution: %s %s", editor, newModelfilePath)
-	}
+	// The model name and temp path are untrusted input, so the editor is executed directly with them as plain arguments and never through a shell
+	cmd := exec.Command(argv[0], append(argv[1:], newModelfilePath)...)
+	logging.DebugLogger.Printf("Launching editor command: %q", cmd.Args)
 
 	// Start the command to validate it works
 	err = cmd.Start()
