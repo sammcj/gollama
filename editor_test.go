@@ -168,6 +168,16 @@ func TestEditorArgv(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A literal path may contain quote characters, which must not be read as quoting.
+	quoteDir := filepath.Join(t.TempDir(), "O'Neil", "bin")
+	if err := os.MkdirAll(quoteDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	quoteEditor := filepath.Join(quoteDir, "editor")
+	if err := os.WriteFile(quoteEditor, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
 	tests := []struct {
 		name    string
 		editor  string
@@ -175,6 +185,8 @@ func TestEditorArgv(t *testing.T) {
 		wantErr bool
 	}{
 		{"bare command", "code", []string{"code"}, false},
+		{"literal path containing a quote", quoteEditor, []string{quoteEditor}, false},
+		{"double quoted path containing a quote, with flag", `"` + quoteEditor + `" -w`, []string{quoteEditor, "-w"}, false},
 		{"command with flag", "subl -w", []string{"subl", "-w"}, false},
 		{"unquoted path with spaces", spacedCode, []string{spacedCode}, false},
 		{"unquoted path with spaces and flag", spacedCode + " --wait", []string{spacedCode, "--wait"}, false},

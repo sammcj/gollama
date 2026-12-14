@@ -90,6 +90,13 @@ func splitEditorCommand(command string) ([]string, error) {
 // editorArgv turns the configured editor string into an executable and its arguments.
 // The result is executed directly, never through a shell, so nothing appended to it is expanded or evaluated.
 func editorArgv(editor string) ([]string, error) {
+	// A value that names an executable as written is used verbatim, so quote characters in a literal path are not read as quoting.
+	if literal := strings.TrimSpace(editor); literal != "" {
+		if _, err := exec.LookPath(literal); err == nil {
+			return []string{literal}, nil
+		}
+	}
+
 	words, err := splitEditorCommand(editor)
 	if err != nil {
 		return nil, err
